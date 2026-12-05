@@ -190,7 +190,7 @@ table.t th{border-top:0;font-size:14px;color:var(--mut);font-weight:500}
 .prev{max-height:62vh;overflow:auto;border:1.5px solid var(--line);border-radius:10px;background:#fff}
 .prev img{display:block;width:100%;height:auto}
 </style>
-<div class="mod hide" id="imod" role="dialog" aria-modal="true" aria-label="Imagem da escala"><div style="max-width:820px"><h3 style="margin-bottom:12px">Imagem da escala</h3><div class="prev"><img id="iimg" alt="Escala da semana em imagem"></div><p class="muted" id="inote" style="font-size:14px;margin:10px 0 0">No celular, você também pode tocar e segurar a imagem para salvar ou compartilhar.</p><div class="acts"><button id="iclose">Fechar</button><button id="icopy">Copiar imagem</button><button id="isave" class="pri">Baixar PNG</button></div></div></div>
+<div class="mod hide" id="imod" role="dialog" aria-modal="true" aria-label="Imagem da escala"><div style="max-width:820px"><div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:12px"><h3>Imagem da escala</h3><select id="iDia" aria-label="Período da imagem"></select></div><div class="prev"><img id="iimg" alt="Escala da semana em imagem"></div><p class="muted" id="inote" style="font-size:14px;margin:10px 0 0">No celular, você também pode tocar e segurar a imagem para salvar ou compartilhar.</p><div class="acts"><button id="iclose">Fechar</button><button id="icopy">Copiar imagem</button><button id="isave" class="pri">Baixar PNG</button></div></div></div>
 <script type="module">
 import{initializeApp}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import{getFirestore,collection,doc,getDoc,setDoc,deleteDoc,onSnapshot}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
@@ -224,7 +224,7 @@ const TURNOS0=[
  {id:'F',sigla:'F',nome:'Folga',ini:'',fim:'',trab:false,cor:'#e4e4e4'},
  {id:'FE',sigla:'FE',nome:'Férias',ini:'',fim:'',trab:false,cor:'#ffc9a8'}];
 
-const S={setores:{},funcs:{},cfg:null,semana:{},wk:key(monday(new Date())),filtro:'todos',ro:false,ano:new Date().getFullYear(),edit:null,busca:''};
+const S={setores:{},funcs:{},cfg:null,semana:{},wk:key(monday(new Date())),filtro:'todos',imgDia:-1,ro:false,ano:new Date().getFullYear(),edit:null,busca:''};
 let db=null,mode='?',LS=null,unsubW=null,wTimer=null,loadT=null;
 const dirty=new Set(),Q={};
 
@@ -310,9 +310,12 @@ function renderEscala(){
 $('#leg').innerHTML='<span class="tag" style="--c:#ffd3a1"><i></i>Horário de trabalho</span><span class="tag" style="--c:#e4e4e4"><i></i>Folga</span><span class="tag f">Rosa = feriado</span><span class="tag">Clique numa célula para digitar o horário</span>';
 }
 function textoSemana(){const ds=dias(),fm=ferMap(ds.map(d=>d.getFullYear())),fs=funcList();let t=`*ESCALA ${dm(ds[0])} a ${dm(ds[6])}*\n`;
- for(const s of setList()){const ps=fs.filter(f=>f.setores.includes(s.id));if(!ps.length)continue;t+=`\n*${s.nome.toUpperCase()}*\n`;
-  ds.forEach((d,i)=>{const f=fm[key(d)];const w=ps.map(p=>{const c=(S.semana[p.id]||{})[i],x=cellT(c);return x&&x.trab&&c.s===s.id?`${p.nome} (${x.sigla})`:null}).filter(Boolean);const fol=ps.map(p=>{const c=(S.semana[p.id]||{})[i],x=cellT(c);return x&&!x.trab?`${p.nome} (${x.nome.toLowerCase()})`:null}).filter(Boolean);
-   t+=`${DIAS[i]} ${dm(d)}${f?` — _${f[0].nome}_`:''}: ${w.join(', ')||'—'}${fol.length?` | ${fol.join(', ')}`:''}\n`})}
+ const gs=setList().filter(s=>S.filtro==='todos'||s.id===S.filtro).map(s=>({...s,pessoas:fs.filter(f=>f.setores.includes(s.id))})).filter(g=>g.pessoas.length);
+ for(const g of gs){t+=`\n*${g.nome.toUpperCase()}*\n`;
+  ds.forEach((d,i)=>{const f=fm[key(d)],rows=ordDia(g,i);t+=`\n_${DIASL[d.getDay()]} ${dm(d)}${f?' — '+f[0].nome:''}_\n`;
+   const w=rows.filter(r=>r.r===0),fo=rows.filter(r=>r.r===1);
+   t+=w.length?w.map(r=>`${hh(r.t.ini)} às ${hh(r.t.fim)} · ${r.p.nome}`).join('\n')+'\n':'—\n';
+   if(fo.length)t+=`Folga: ${fo.map(r=>r.p.nome).join(', ')}\n`})}
  return t}
 
 /* ---------- equipe ---------- */
@@ -354,7 +357,7 @@ $('#fHora').onsubmit=e=>{e.preventDefault();const ini=$('#hIni').value,fim=$('#h
  hAplica(k=>{S.semana[hCtx.f][k]={t:'_h',s:s!=='_sem'?s:'',ini,fim}})};
 /* ---------- eventos ---------- */
 window.addEventListener('hashchange',render);
-const goWeek=d=>{flushWeek();S.wk=key(monday(d));subWeek();render()};
+const goWeek=d=>{flushWeek();S.imgDia=-1;S.wk=key(monday(d));subWeek();render()};
 $('#prev').onclick=()=>goWeek(addD(parse(S.wk),-7));$('#next').onclick=()=>goWeek(addD(parse(S.wk),7));$('#hoje').onclick=()=>goWeek(new Date());
 $('#pula').onchange=e=>{if(e.target.value)goWeek(parse(e.target.value))};
 $('#aPrev').onclick=()=>{S.ano--;render()};$('#aNext').onclick=()=>{S.ano++;render()};
@@ -395,16 +398,54 @@ $('#cpTxt').onclick=async()=>{const t=textoSemana();try{await navigator.clipboar
 let imgBlob=null,imgUrl=null,dl=null;
 function rr(c,x,y,w,h,r){c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.closePath()}
 function fit(c,t,w){t=String(t??'');if(c.measureText(t).width<=w)return t;while(t.length>1&&c.measureText(t+'…').width>w)t=t.slice(0,-1);return t+'…'}
+const mins=x=>{const[h,m]=String(x).split(':').map(Number);return h*60+(m||0)};
+function ordDia(g,k){return g.pessoas.map(p=>{const c=(S.semana[p.id]||{})[k],t=cellT(c);
+  if(t&&t.trab&&c.s&&c.s!==g.id&&g.id!=='_sem'&&S.setores[c.s])return null;
+  return{p,t,r:t?(t.trab?0:1):2,m:t&&t.ini?mins(t.ini):0}}).filter(Boolean).sort((a,b)=>a.r-b.r||a.m-b.m||String(a.p.nome).localeCompare(b.p.nome))}
+function ordSem(g){const kk=p=>{let m=Infinity;for(let i=0;i<7;i++){const c=(S.semana[p.id]||{})[i],t=cellT(c);if(t&&t.trab&&t.ini&&(c.s===g.id||g.id==='_sem'||!S.setores[c.s]))m=Math.min(m,mins(t.ini))}return m};
+ return g.pessoas.map(p=>({p,k:kk(p)})).sort((a,b)=>a.k-b.k||String(a.p.nome).localeCompare(b.p.nome)).map(x=>x.p)}
+async function desenhaDia(gs,k){const d=dias()[k],fer=ferMap([d.getFullYear()])[key(d)];
+ const FN='"Schibsted Grotesk",Arial,sans-serif',M=40,W=860,RH=54,PX=W-M-300,PW=190;
+ const L=gs.map(g=>({g,rows:ordDia(g,k)})).filter(x=>x.rows.length);
+ if(!L.length){await ask('Ninguém nos setores selecionados para esse dia.');return}
+ const H=130+(fer?54:16)+L.reduce((a,x)=>a+44+36+x.rows.length*RH+28,0)+40;
+ const sc=2,cv=document.createElement('canvas');cv.width=W*sc;cv.height=H*sc;const c=cv.getContext('2d');c.scale(sc,sc);
+ c.fillStyle='#fff';c.fillRect(0,0,W,H);c.fillStyle='#02b619';c.fillRect(0,0,W,110);
+ c.fillStyle='#04140d';c.font='800 34px '+FN;c.fillText('Escala do dia',M,56);
+ c.font='500 20px '+FN;c.fillText(fit(c,`${DIASL[d.getDay()]}, ${dm(d)}/${d.getFullYear()}${S.filtro!=='todos'&&S.setores[S.filtro]?' · '+S.setores[S.filtro].nome:''}`,W-2*M-200),M,88);
+ try{await LOGO.decode();const lh=74,lw=Math.round(lh*LOGO.naturalWidth/LOGO.naturalHeight);c.fillStyle='#fff';rr(c,W-M-lw-16,18,lw+16,lh,12);c.fill();c.drawImage(LOGO,W-M-lw-8,22,lw,lh-8)}catch(e){}
+ let y=130;
+ if(fer){c.font='700 16px '+FN;const t=fit(c,'Feriado: '+fer.map(f=>f.nome).join(' · '),W-2*M-28),w=c.measureText(t).width+28;c.fillStyle='#ffd6e0';rr(c,M,y,w,36,18);c.fill();c.fillStyle='#111';c.fillText(t,M+14,y+24);y+=54}else y+=16;
+ for(const{g,rows}of L){const nt=rows.filter(r=>r.r===0).length;
+  c.fillStyle=g.cor||'#999';rr(c,M,y+4,18,18,4);c.fill();c.fillStyle='#0b0b0b';c.font='800 24px '+FN;const gt=fit(c,g.nome,W-2*M-220);c.fillText(gt,M+28,y+21);const tw=c.measureText(gt).width;
+  c.font='500 16px '+FN;c.fillStyle='#5b6660';c.fillText(`${nt} ${nt===1?'trabalhando':'trabalhando'}`,M+40+tw,y+21);y+=44;
+  c.font='500 14px '+FN;c.fillStyle='#0b0b0b';c.fillText('Funcionário',M,y+20);c.fillText('Horário',PX,y+20);c.textAlign='right';c.fillText('Horas',W-M,y+20);c.textAlign='left';c.fillRect(M,y+32,W-2*M,2);y+=36;
+  for(const{p,t,r}of rows){const mu=r>0;
+   c.fillStyle=mu?'#8a948f':'#0b0b0b';c.font='700 18px '+FN;c.fillText(fit(c,p.nome,PX-M-16),M,y+(p.cargo?24:33));
+   if(p.cargo){c.font='400 13px '+FN;c.fillStyle='#8a948f';c.fillText(fit(c,p.cargo,PX-M-16),M,y+43)}
+   if(t){c.fillStyle=t.cor||'#ddd';rr(c,PX,y+8,PW,RH-16,8);c.fill();c.fillStyle='#111';c.textAlign='center';c.font='800 17px '+FN;c.fillText(t.trab&&t.ini?`${t.ini} às ${t.fim}`:t.nome,PX+PW/2,y+33);c.textAlign='left'}
+   else{c.fillStyle='#8a948f';c.font='500 15px '+FN;c.fillText('Sem horário',PX+14,y+33)}
+   c.textAlign='right';c.font='700 16px '+FN;c.fillStyle='#0b0b0b';const hs=t&&t.trab?horas(t):0;c.fillText(hs?fmtH(hs):'–',W-M,y+33);c.textAlign='left';
+   y+=RH;c.fillStyle='#e2e6e4';c.fillRect(M,y-1,W-2*M,1)}
+  y+=28}
+ const hj=new Date();c.fillStyle='#8a948f';c.font='400 12px '+FN;c.textAlign='right';c.fillText(`Gerado em ${dm(hj)}/${hj.getFullYear()}`,W-M,H-14);c.textAlign='left';
+ await mostra(cv)}
+async function mostra(cv){imgBlob=await new Promise(r=>cv.toBlob(r,'image/png'));if(imgUrl)URL.revokeObjectURL(imgUrl);imgUrl=URL.createObjectURL(imgBlob);
+ $('#iimg').src=imgUrl;$('#imod').classList.remove('hide');
+ $('#isave').focus();
+ $('#iDia').innerHTML=`<option value="-1">Semana inteira</option>`+dias().map((d,k)=>`<option value="${k}"${S.imgDia===k?' selected':''}>${DIASL[d.getDay()]} ${dm(d)}</option>`).join('');if(S.imgDia<0)$('#iDia').value='-1'}
 async function gerarImagem(){
  try{await Promise.all([document.fonts.load('800 20px "Schibsted Grotesk"'),document.fonts.load('500 16px "Schibsted Grotesk"'),document.fonts.load('700 16px "Schibsted Grotesk"')])}catch(e){}
  const ds=dias(),fm=ferMap(ds.map(d=>d.getFullYear())),fs=funcList();
  let gs=setList().map(s=>({...s,pessoas:fs.filter(f=>f.setores.includes(s.id))}));
  const sem=fs.filter(f=>!f.setores.some(id=>S.setores[id]));if(sem.length)gs.push({id:'_sem',nome:'Sem setor',cor:'#999999',pessoas:sem});
  gs=gs.filter(g=>(S.filtro==='todos'||g.id===S.filtro)&&g.pessoas.length);
+ if(S.imgDia>=0)return desenhaDia(gs,S.imgDia);
+ for(const g of gs)g.pessoas=ordSem(g);
  if(!gs.length){await ask('Não há funcionários nos setores selecionados para gerar a imagem.');return}
  const FN='"Schibsted Grotesk",Arial,sans-serif',M=40,NW=230,CW=112,HW=86,W=M*2+NW+CW*7+HW,RH=50,HH=64;
  const fl=ds.flatMap(d=>(fm[key(d)]||[]).map(f=>dm(d)+' '+f.nome+(f.tipo==='Ponto facultativo'?' (facultativo)':'')));
- const H=130+(fl.length?54:16)+gs.reduce((a,g)=>a+44+HH+g.pessoas.length*RH+40+28,0)+90;
+ const H=130+(fl.length?54:16)+gs.reduce((a,g)=>a+44+HH+g.pessoas.length*RH+40+28,0)+30;
  const sc=2,cv=document.createElement('canvas');cv.width=W*sc;cv.height=H*sc;const c=cv.getContext('2d');c.scale(sc,sc);
  c.fillStyle='#fff';c.fillRect(0,0,W,H);c.fillStyle='#02b619';c.fillRect(0,0,W,110);
  c.fillStyle='#04140d';c.textBaseline='alphabetic';c.font='800 36px '+FN;c.fillText('Escala da semana',M,56);
@@ -437,13 +478,12 @@ async function gerarImagem(){
   y+=40+28}
  let x=M;y+=4;c.font='500 14px '+FN;
  const hj=new Date();c.fillStyle='#8a948f';c.font='400 12px '+FN;c.textAlign='right';c.fillText(`Gerado em ${dm(hj)}/${hj.getFullYear()}`,W-M,H-14);c.textAlign='left';
- imgBlob=await new Promise(r=>cv.toBlob(r,'image/png'));if(imgUrl)URL.revokeObjectURL(imgUrl);imgUrl=URL.createObjectURL(imgBlob);
- $('#iimg').src=imgUrl;$('#imod').classList.remove('hide');
- $('#isave').focus();
+ await mostra(cv);
 }
 $('#gImg').onclick=()=>{flushWeek();gerarImagem()};
+$('#iDia').onchange=e=>{S.imgDia=+e.target.value;gerarImagem()};
 $('#iclose').onclick=()=>$('#imod').classList.add('hide');
-$('#isave').onclick=()=>{if(!imgBlob)return;const a=document.createElement('a');a.href=imgUrl;a.download=`escala ${S.wk}${S.filtro!=='todos'&&S.setores[S.filtro]?' '+S.setores[S.filtro].nome:''}.png`;document.body.appendChild(a);a.click();a.remove()};
+$('#isave').onclick=()=>{if(!imgBlob)return;const a=document.createElement('a');a.href=imgUrl;a.download=`escala ${S.imgDia>=0?key(dias()[S.imgDia]):S.wk}${S.filtro!=='todos'&&S.setores[S.filtro]?' '+S.setores[S.filtro].nome:''}.png`;document.body.appendChild(a);a.click();a.remove()};
 $('#icopy').onclick=async()=>{try{await navigator.clipboard.write([new ClipboardItem({'image/png':imgBlob})]);$('#inote').textContent='Imagem copiada — cole direto na conversa do WhatsApp Web.'}catch(e){$('#inote').textContent='Seu navegador não deixou copiar a imagem. Use “Baixar PNG” ou clique com o botão direito na imagem.'}};
 
 /* ---------- início ---------- */

@@ -44,7 +44,7 @@ input,select{min-height:44px;font-size:16px;border:1.5px solid var(--line);borde
   <div class="wrap">
     <div class="row"><span class="brand"><img id="logoH" class="logo" alt="Hotel Fazenda Igarapés" width="154" height="70">Escala de Funcionários</span><span style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span class="st" id="st">Conectando…</span></span></div>
     <nav class="tabs" aria-label="Seções">
-      <a href="#escala">Escala semanal</a><a href="#equipe">Setores e equipe</a><a href="#turnos">Turnos</a><a href="#feriados">Feriados</a>
+      <a href="#escala">Escala semanal</a><a href="#equipe">Setores e equipe</a><a href="#feriados">Feriados</a>
     </nav>
   </div>
 </header>
@@ -74,7 +74,8 @@ input,select{min-height:44px;font-size:16px;border:1.5px solid var(--line);borde
 .grade tfoot th,.grade tfoot td{border-bottom:0;font-size:14px;color:var(--mut);padding-top:8px}
 .grade .hr{font-variant-numeric:tabular-nums;white-space:nowrap;text-align:right;padding-right:8px}
 .cel{appearance:none;-webkit-appearance:none;width:100%;min-height:42px;border-radius:8px;border:1.5px dashed var(--line);text-align:center;text-align-last:center;padding:0 4px;font-weight:700;background:transparent;cursor:pointer}
-.cel.on{background:var(--c);border:0;color:#111}.cel.out{font-weight:400;font-size:13px;color:var(--mut)}
+.cel.on{background:var(--c);border:0;color:#111}.frm #hDias label{flex-direction:row;flex:none;font-size:15px;color:var(--ink)}
+.cel.cx{font-size:13px;letter-spacing:-.02em}.cel.vz{color:var(--mut);font-weight:400;font-size:20px}button.cel{padding:0 4px}button.cel:hover:not(:disabled){border-color:var(--ink)}.cel.out{font-weight:400;font-size:13px;color:var(--mut)}
 .cel:disabled{cursor:default}
 .legend{display:flex;flex-wrap:wrap;gap:8px;margin-top:24px}
 .legend .tag i{width:12px;height:12px;border-radius:3px;background:var(--c)}
@@ -179,6 +180,10 @@ table.t th{border-top:0;font-size:14px;color:var(--mut);font-weight:500}
 .mod textarea{width:100%;height:240px;font:14px/1.4 ui-monospace,monospace;border:1.5px solid var(--line);border-radius:10px;padding:10px;background:var(--soft);color:var(--ink)}
 .mod .acts{justify-content:flex-end;margin-top:16px}
 </style>
+<div class="mod hide" id="hmod" role="dialog" aria-modal="true" aria-labelledby="hTit"><div style="max-width:420px"><h3 id="hTit">Horário do turno</h3><p class="muted" id="hSub" style="margin:4px 0 14px"></p>
+<form id="fHora" class="frm" style="margin:0"><label>Entrada<input type="time" id="hIni" required></label><label>Saída<input type="time" id="hFim" required></label>
+<div style="width:100%"><span class="muted" style="font-size:14px">Aplicar nos dias:</span><div class="cks" id="hDias" style="margin-top:4px"></div></div>
+<div class="acts" style="width:100%;justify-content:space-between"><span style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" id="hFol">Folga</button><button type="button" id="hDel" class="del">Apagar</button></span><span style="display:flex;gap:8px"><button type="button" id="hCan">Cancelar</button><button class="pri">Salvar</button></span></div></form></div></div>
 <div class="mod hide" id="mod" role="dialog" aria-modal="true"><div><p id="modT"></p><textarea id="modX" class="hide" readonly></textarea><div class="acts"><button id="modN">Cancelar</button><button id="modS" class="pri">Confirmar</button></div></div></div>
 
 <style>
@@ -234,6 +239,10 @@ function ferMap(ys){const m={};for(const y of new Set(ys))for(const f of feriado
 const cfg=()=>S.cfg&&S.cfg.turnos?S.cfg:{turnos:TURNOS0,feriados:(S.cfg&&S.cfg.feriados)||[]};
 const turnos=()=>cfg().turnos;
 const tById=id=>turnos().find(t=>t.id===id);
+const fmtH=h=>{const m=Math.round(h*60);return Math.floor(m/60)+'h'+(m%60?pad(m%60):'')};
+const hh=x=>{const[h,m]=String(x||'').split(':');return m==='00'?h+'h':h+'h'+m};
+const FOLGA={id:'F',sigla:'F',nome:'Folga',trab:false,cor:'#e4e4e4'};
+const cellT=c=>{if(!c)return null;if(c.t==='F')return FOLGA;if(c.t==='_h'&&c.ini&&c.fim)return{id:'_h',custom:true,sigla:hh(c.ini)+'–'+hh(c.fim),nome:'Horário '+c.ini+'–'+c.fim,ini:c.ini,fim:c.fim,trab:true,cor:'#ffd3a1'};return tById(c.t)};
 const horas=t=>{if(!t||!t.trab||!t.ini||!t.fim)return 0;const m=s=>{const[h,mi]=s.split(':').map(Number);return h*60+mi};let d=m(t.fim)-m(t.ini);if(d<=0)d+=1440;return d/60};
 const setList=()=>Object.entries(S.setores).map(([id,s])=>({id,...s})).sort((a,b)=>(a.ordem??0)-(b.ordem??0)||String(a.nome).localeCompare(b.nome));
 const funcList=()=>Object.entries(S.funcs).map(([id,f])=>({id,...f,setores:Array.isArray(f.setores)?f.setores:[]})).sort((a,b)=>String(a.nome).localeCompare(b.nome));
@@ -291,20 +300,20 @@ function renderEscala(){
  const vis=grupos.filter(g=>S.filtro==='todos'||g.id===S.filtro);
  const head=ds.map((d,i)=>{const k=key(d),f=fm[k];return`<th class="${f?'fer':''}${k===hoje?' hoje':''}"><b>${DIAS[i]}</b><span>${dm(d)}</span>${f?`<em>${esc(f[0].nome)}</em>`:''}</th>`}).join('');
  $('#grades').innerHTML=vis.map(g=>{
-  const cnt=ds.map((d,i)=>g.pessoas.filter(p=>{const c=(S.semana[p.id]||{})[i];const t=c&&tById(c.t);return t&&t.trab&&(c.s===g.id||(g.id==='_sem'))}).length);
-  const rows=g.pessoas.map(p=>{let h=0;const cells=ds.map((d,i)=>{const c=(S.semana[p.id]||{})[i],t=c&&tById(c.t),fer=fm[key(d)];
+  const cnt=ds.map((d,i)=>g.pessoas.filter(p=>{const c=(S.semana[p.id]||{})[i];const t=cellT(c);return t&&t.trab&&(c.s===g.id||(g.id==='_sem'))}).length);
+  const rows=g.pessoas.map(p=>{let h=0;const cells=ds.map((d,i)=>{const c=(S.semana[p.id]||{})[i],t=cellT(c),fer=fm[key(d)];
     const outro=t&&t.trab&&c.s&&c.s!==g.id&&g.id!=='_sem'&&S.setores[c.s];if(t&&(!t.trab||c.s===g.id||g.id==='_sem'||!S.setores[c.s]))h+=horas(t);
-    const opts=(outro?`<option value="" selected disabled>${esc(t.sigla)} · ${esc(S.setores[c.s].nome)}</option>`:'')+`<option value="">—</option>`+turnos().map(x=>`<option value="${esc(x.id)}"${!outro&&t&&t.id===x.id?' selected':''}>${esc(x.sigla)}</option>`).join('');
-    return`<td class="${fer?'fer':''}"><select class="cel${t&&!outro?' on':''}${outro?' out':''}" style="--c:${esc(t?t.cor:'')}" data-f="${esc(p.id)}" data-s="${esc(g.id)}" data-d="${i}" aria-label="${esc(p.nome)}, ${DIAS[i]} ${dm(d)}" title="${t?esc(t.nome+(t.ini?' '+t.ini+'–'+t.fim:'')):'Sem turno'}"${S.ro?' disabled':''}>${opts}</select></td>`}).join('');
-   return`<tr><th class="nm">${esc(p.nome)}${p.cargo?`<small>${esc(p.cargo)}</small>`:''}</th>${cells}<td class="hr">${h?h.toLocaleString('pt-BR')+' h':'–'}</td></tr>`}).join('')||`<tr><td colspan="9" class="muted" style="text-align:left;padding:14px 2px">Nenhuma pessoa neste setor ainda.</td></tr>`;
+    const lb=outro?t.sigla+' · '+S.setores[c.s].nome:t?(t.trab?t.sigla:t.nome):'+';
+    return`<td class="${fer?'fer':''}"><button type="button" class="cel${t&&!outro?' on':''}${t&&t.custom&&!outro?' cx':''}${outro?' out':''}${!t?' vz':''}" style="--c:${esc(t?t.cor:'')}" data-f="${esc(p.id)}" data-s="${esc(g.id)}" data-d="${i}" aria-label="${esc(p.nome)}, ${DIAS[i]} ${dm(d)}: ${t?esc(t.nome):'sem horário'}"${S.ro?' disabled':''}>${esc(lb)}</button></td>`}).join('');
+   return`<tr><th class="nm">${esc(p.nome)}${p.cargo?`<small>${esc(p.cargo)}</small>`:''}</th>${cells}<td class="hr">${h?fmtH(h):'–'}</td></tr>`}).join('')||`<tr><td colspan="9" class="muted" style="text-align:left;padding:14px 2px">Nenhuma pessoa neste setor ainda.</td></tr>`;
   return`<section class="setor" style="--sc:${esc(g.cor)}"><h3><span class="dot"></span>${esc(g.nome)} <small class="muted" style="font-weight:400;font-size:15px">${g.pessoas.length} ${g.pessoas.length===1?'pessoa':'pessoas'}</small></h3><div class="scroll"><table class="grade"><thead><tr><th class="nm">Funcionário</th>${head}<th class="hr">Horas</th></tr></thead><tbody>${rows}</tbody><tfoot><tr><th class="nm">Trabalhando</th>${cnt.map(n=>`<td>${n}</td>`).join('')}<td></td></tr></tfoot></table></div></section>`}).join('');
- $('#leg').innerHTML=turnos().map(t=>`<span class="tag" style="--c:${esc(t.cor)}"><i></i><b>${esc(t.sigla)}</b> ${esc(t.nome)}${t.ini?` ${esc(t.ini)}–${esc(t.fim)}`:''}</span>`).join('')+'<span class="tag f">Rosa = feriado</span>';
+$('#leg').innerHTML='<span class="tag" style="--c:#ffd3a1"><i></i>Horário de trabalho</span><span class="tag" style="--c:#e4e4e4"><i></i>Folga</span><span class="tag f">Rosa = feriado</span><span class="tag">Clique numa célula para digitar o horário</span>';
 }
 function textoSemana(){const ds=dias(),fm=ferMap(ds.map(d=>d.getFullYear())),fs=funcList();let t=`*ESCALA ${dm(ds[0])} a ${dm(ds[6])}*\n`;
  for(const s of setList()){const ps=fs.filter(f=>f.setores.includes(s.id));if(!ps.length)continue;t+=`\n*${s.nome.toUpperCase()}*\n`;
-  ds.forEach((d,i)=>{const f=fm[key(d)];const w=ps.map(p=>{const c=(S.semana[p.id]||{})[i],x=c&&tById(c.t);return x&&x.trab&&c.s===s.id?`${p.nome} (${x.sigla})`:null}).filter(Boolean);const fol=ps.map(p=>{const c=(S.semana[p.id]||{})[i],x=c&&tById(c.t);return x&&!x.trab?`${p.nome} (${x.nome.toLowerCase()})`:null}).filter(Boolean);
+  ds.forEach((d,i)=>{const f=fm[key(d)];const w=ps.map(p=>{const c=(S.semana[p.id]||{})[i],x=cellT(c);return x&&x.trab&&c.s===s.id?`${p.nome} (${x.sigla})`:null}).filter(Boolean);const fol=ps.map(p=>{const c=(S.semana[p.id]||{})[i],x=cellT(c);return x&&!x.trab?`${p.nome} (${x.nome.toLowerCase()})`:null}).filter(Boolean);
    t+=`${DIAS[i]} ${dm(d)}${f?` — _${f[0].nome}_`:''}: ${w.join(', ')||'—'}${fol.length?` | ${fol.join(', ')}`:''}\n`})}
- return t+'\n'+turnos().filter(x=>x.trab&&x.ini).map(x=>`${x.sigla} = ${x.ini}–${x.fim}`).join(' · ')}
+ return t}
 
 /* ---------- equipe ---------- */
 function renderEquipe(){const sets=setList(),fs=funcList();
@@ -321,7 +330,7 @@ function renderTurnos(){$('#lTur').innerHTML=turnos().map((t,i)=>`<tr data-i="${
 function renderFeriados(){$('#fAno').textContent=S.ano;
  $('#lFer').innerHTML=feriadosAno(S.ano).map(f=>{const d=parse(f.data);return`<tr${f.data<key(new Date())?' class="muted"':''}><td>${dm(d)}</td><td>${DIASL[d.getDay()]}</td><td><b>${esc(f.nome)}</b></td><td><span class="tag${f.tipo==='Nacional'?' f':''}">${esc(f.tipo)}</span></td><td>${f.id?`<button class="mini del" data-act="delFer" data-id="${esc(f.id)}"${S.ro?' disabled':''}>Excluir</button>`:''}</td></tr>`}).join('')}
 
-function view(){const v=(location.hash||'#escala').slice(1);return['escala','equipe','turnos','feriados'].includes(v)?v:'escala'}
+function view(){const v=(location.hash||'#escala').slice(1);return['escala','equipe','feriados'].includes(v)?v:'escala'}
 function render(){const v=view();for(const n of['escala','equipe','turnos','feriados'])$('#v-'+n).classList.toggle('hide',n!==v);
  document.querySelectorAll('.tabs a').forEach(a=>a.toggleAttribute('aria-current',a.getAttribute('href')==='#'+v));
  if(v==='escala')renderEscala();else if(v==='equipe')renderEquipe();else if(v==='turnos'){if(!document.activeElement||!document.activeElement.closest('#lTur'))renderTurnos()}else renderFeriados()}
@@ -330,6 +339,19 @@ function render(){const v=view();for(const n of['escala','equipe','turnos','feri
 function ask(msg,txt){return new Promise(res=>{$('#modT').textContent=msg;const x=$('#modX');x.classList.toggle('hide',!txt);x.value=txt||'';$('#modS').textContent=txt?'Fechar':'Confirmar';$('#modN').classList.toggle('hide',!!txt);$('#mod').classList.remove('hide');(txt?x:$('#modS')).focus();
  const done=v=>{$('#mod').classList.add('hide');$('#modS').onclick=$('#modN').onclick=null;res(v)};$('#modS').onclick=()=>done(true);$('#modN').onclick=()=>done(false)})}
 
+let hCtx=null,hLast={ini:'',fim:''};
+function editHora(f,i,s){const c=(S.semana[f]||{})[i],p=S.funcs[f],d=dias()[+i];hCtx={f,i,s};
+ $('#hSub').textContent=`${p?p.nome:''} · ${DIASL[d.getDay()]} ${dm(d)}`;
+ const t=cellT(c);$('#hIni').value=t&&t.ini?t.ini:hLast.ini;$('#hFim').value=t&&t.fim?t.fim:hLast.fim;
+ $('#hDias').innerHTML=dias().map((dd,k)=>`<label><input type="checkbox" value="${k}"${k===+i?' checked':''}> ${DIAS[k]} ${dm(dd)}</label>`).join('');
+ $('#hmod').classList.remove('hide');$('#hIni').focus()}
+function hAplica(fn){if(!hCtx)return;const{f}=hCtx,ks=[...document.querySelectorAll('#hDias input:checked')].map(x=>x.value);if(!ks.length)return;
+ S.semana[f]=S.semana[f]||{};for(const k of ks)fn(k);if(!Object.keys(S.semana[f]).length)delete S.semana[f];$('#hmod').classList.add('hide');hCtx=null;touchWeek();render()}
+$('#hCan').onclick=()=>{$('#hmod').classList.add('hide');hCtx=null};
+$('#hFol').onclick=()=>hAplica(k=>{S.semana[hCtx.f][k]={t:'F',s:''}});
+$('#hDel').onclick=()=>hAplica(k=>{delete S.semana[hCtx.f][k]});
+$('#fHora').onsubmit=e=>{e.preventDefault();const ini=$('#hIni').value,fim=$('#hFim').value;if(!ini||!fim)return;hLast={ini,fim};const s=hCtx&&hCtx.s;
+ hAplica(k=>{S.semana[hCtx.f][k]={t:'_h',s:s!=='_sem'?s:'',ini,fim}})};
 /* ---------- eventos ---------- */
 window.addEventListener('hashchange',render);
 const goWeek=d=>{flushWeek();S.wk=key(monday(d));subWeek();render()};
@@ -337,11 +359,12 @@ $('#prev').onclick=()=>goWeek(addD(parse(S.wk),-7));$('#next').onclick=()=>goWee
 $('#pula').onchange=e=>{if(e.target.value)goWeek(parse(e.target.value))};
 $('#aPrev').onclick=()=>{S.ano--;render()};$('#aNext').onclick=()=>{S.ano++;render()};
 document.addEventListener('change',e=>{const t=e.target;
+ if(t.matches('select.cel')&&t.value==='_hedit'){editHora(t.dataset.f,t.dataset.d,t.dataset.s);return}
  if(t.matches('select.cel')){const f=t.dataset.f,i=t.dataset.d,s=t.dataset.s;S.semana[f]=S.semana[f]||{};if(!t.value)delete S.semana[f][i];else{const x=tById(t.value);S.semana[f][i]={t:t.value,s:x.trab&&s!=='_sem'?s:''}}if(!Object.keys(S.semana[f]).length)delete S.semana[f];touchWeek();render()}
  else if(t.dataset.sn){const s=S.setores[t.dataset.sn];if(s&&t.value.trim())save('setores/'+t.dataset.sn,{...s,nome:t.value.trim()})}
  else if(t.dataset.sc){const s=S.setores[t.dataset.sc];if(s)save('setores/'+t.dataset.sc,{...s,cor:t.value})}
  else if(t.dataset.k){const i=+t.closest('tr').dataset.i,c=clone(cfg());const k=t.dataset.k;c.turnos[i][k]=k==='trab'?t.checked:k==='sigla'?t.value.trim().toUpperCase()||'?':t.value;saveCfg(c);renderTurnos()}});
-document.addEventListener('click',async e=>{const b=e.target.closest('[data-act],[data-chip]');if(!b)return;
+document.addEventListener('click',async e=>{const cb=e.target.closest('button.cel');if(cb){editHora(cb.dataset.f,cb.dataset.d,cb.dataset.s);return}const b=e.target.closest('[data-act],[data-chip]');if(!b)return;
  if(b.dataset.chip){S.filtro=b.dataset.chip;render();return}
  const a=b.dataset.act,id=b.dataset.id;
  if(a==='delSet'){const s=S.setores[id];if(!await ask(`Excluir o setor “${s.nome}”? As pessoas continuam cadastradas, só saem deste setor.`))return;for(const f of funcList())if(f.setores.includes(id)){const{id:fid,...r}=f;save('funcionarios/'+fid,{...r,setores:f.setores.filter(x=>x!==id)})}save('setores/'+id,null)}
@@ -401,20 +424,18 @@ async function gerarImagem(){
   for(const p of g.pessoas){let h=0;
    c.fillStyle='#0b0b0b';c.font='700 17px '+FN;c.fillText(fit(c,p.nome,NW-12),M,y+(p.cargo?22:31));
    if(p.cargo){c.font='400 13px '+FN;c.fillStyle='#5b6660';c.fillText(fit(c,p.cargo,NW-12),M,y+40)}
-   ds.forEach((d,i)=>{const cc=(S.semana[p.id]||{})[i],t=cc&&tById(cc.t),x=M+NW+i*CW;if(!t)return;
+   ds.forEach((d,i)=>{const cc=(S.semana[p.id]||{})[i],t=cellT(cc),x=M+NW+i*CW;if(!t)return;
     const outro=t.trab&&cc.s&&cc.s!==g.id&&g.id!=='_sem'&&S.setores[cc.s];
     if(outro){c.textAlign='center';c.font='500 12px '+FN;c.fillStyle='#6b7470';c.fillText(fit(c,t.sigla+' · '+S.setores[cc.s].nome,CW-12),x+CW/2,y+30);c.textAlign='left';return}
     h+=horas(t);c.fillStyle=t.cor||'#ddd';rr(c,x+6,y+6,CW-12,RH-12,8);c.fill();
-    c.fillStyle='#111';c.textAlign='center';c.font='800 18px '+FN;c.fillText(fit(c,t.sigla,CW-20),x+CW/2,y+(t.ini?25:31));
-    if(t.ini){c.font='500 11px '+FN;c.fillText(t.ini+'–'+t.fim,x+CW/2,y+39)}c.textAlign='left'});
-   c.textAlign='right';c.font='700 16px '+FN;c.fillStyle='#0b0b0b';c.fillText(h?h.toLocaleString('pt-BR')+' h':'–',W-M,y+31);c.textAlign='left';
+    c.fillStyle='#111';c.textAlign='center';c.font=(t.custom?'800 15px ':'800 18px ')+FN;c.fillText(fit(c,t.trab?t.sigla:t.nome,CW-18),x+CW/2,y+(t.ini&&!t.custom?25:31));
+    if(t.ini&&!t.custom){c.font='500 11px '+FN;c.fillText(t.ini+'–'+t.fim,x+CW/2,y+39)}c.textAlign='left'});
+   c.textAlign='right';c.font='700 16px '+FN;c.fillStyle='#0b0b0b';c.fillText(h?fmtH(h):'–',W-M,y+31);c.textAlign='left';
    y+=RH;c.fillStyle='#e2e6e4';c.fillRect(M,y-1,W-2*M,1)}
   c.font='500 14px '+FN;c.fillStyle='#5b6660';c.fillText('Trabalhando',M,y+26);
-  ds.forEach((d,i)=>{const n=g.pessoas.filter(p=>{const cc=(S.semana[p.id]||{})[i],t=cc&&tById(cc.t);return t&&t.trab&&(cc.s===g.id||g.id==='_sem')}).length;c.textAlign='center';c.font='700 16px '+FN;c.fillStyle='#0b0b0b';c.fillText(String(n),M+NW+i*CW+CW/2,y+26);c.textAlign='left'});
+  ds.forEach((d,i)=>{const n=g.pessoas.filter(p=>{const cc=(S.semana[p.id]||{})[i],t=cellT(cc);return t&&t.trab&&(cc.s===g.id||g.id==='_sem')}).length;c.textAlign='center';c.font='700 16px '+FN;c.fillStyle='#0b0b0b';c.fillText(String(n),M+NW+i*CW+CW/2,y+26);c.textAlign='left'});
   y+=40+28}
  let x=M;y+=4;c.font='500 14px '+FN;
- for(const t of turnos()){const lb=`${t.sigla} ${t.nome}${t.ini?' '+t.ini+'–'+t.fim:''}`,w=c.measureText(lb).width+40;if(x+w>W-M){x=M;y+=36}
-  c.fillStyle='#f3f7f5';rr(c,x,y,w,28,14);c.fill();c.fillStyle=t.cor||'#ddd';rr(c,x+10,y+8,12,12,3);c.fill();c.fillStyle='#0b0b0b';c.fillText(lb,x+30,y+19);x+=w+8}
  const hj=new Date();c.fillStyle='#8a948f';c.font='400 12px '+FN;c.textAlign='right';c.fillText(`Gerado em ${dm(hj)}/${hj.getFullYear()}`,W-M,H-14);c.textAlign='left';
  imgBlob=await new Promise(r=>cv.toBlob(r,'image/png'));if(imgUrl)URL.revokeObjectURL(imgUrl);imgUrl=URL.createObjectURL(imgBlob);
  $('#iimg').src=imgUrl;$('#imod').classList.remove('hide');
